@@ -7,18 +7,48 @@
         <conv:StateToBrushConverter x:Key="StateToBrush" />
         <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
         <conv:RefreshButtonContentConverter x:Key="RefreshButtonContent" />
+
+        <Style x:Key="GridCellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <Style x:Key="GridCellStrongText" TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <Style x:Key="GridCellMutedText" TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+
+        <Style x:Key="PortCell" TargetType="TextBlock" BasedOn="{StaticResource GridCellStrongText}" />
+        <Style x:Key="ProcessNameCell" TargetType="TextBlock" BasedOn="{StaticResource GridCellStrongText}">
+            <Setter Property="ToolTip" Value="{Binding ProcessName}" />
+        </Style>
+        <Style x:Key="ProcessIdCell" TargetType="TextBlock" BasedOn="{StaticResource GridCellMutedText}" />
+        <Style x:Key="LocalAddressCell" TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+            <Setter Property="ToolTip" Value="{Binding LocalAddress}" />
+        </Style>
+        <Style x:Key="RemoteAddressCell" TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+            <Setter Property="ToolTip" Value="{Binding RemoteAddress}" />
+        </Style>
+        <Style x:Key="PathCell" TargetType="TextBlock" BasedOn="{StaticResource GridCellMutedText}">
+            <Setter Property="ToolTip" Value="{Binding ProcessPath}" />
+        </Style>
     </UserControl.Resources>
 
-    <Grid Margin="16,12,16,16">
+    <Grid Margin="12,10,12,10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="1.4*" MinHeight="120" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1*" MinHeight="96" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+        <!-- 工具栏 -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="8,7" Margin="0,0,0,6">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -30,11 +60,13 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Grid Grid.Column="0" Margin="0,0,10,0">
+                <Grid Grid.Column="0" Margin="0,0,8,0">
                     <TextBox Style="{StaticResource ModernTextBox}"
+                             MinHeight="32"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center"
+                    <TextBlock Margin="12,0,12,0" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"
                                Text="搜索端口、进程名或进程 ID..."
                                IsHitTestVisible="False">
                         <TextBlock.Style>
@@ -50,7 +82,8 @@
                     </TextBlock>
                 </Grid>
 
-                <ComboBox Grid.Column="1" Width="100" Margin="0,0,10,0"
+                <ComboBox Grid.Column="1" Width="88" MinHeight="32" Margin="0,0,8,0"
+                          VerticalAlignment="Center"
                           Style="{StaticResource ModernComboBox}"
                           ItemsSource="{Binding ProtocolOptions}"
                           SelectedItem="{Binding ProtocolFilter}" />
@@ -66,7 +99,7 @@
                           Content="自动刷新"
                           IsChecked="{Binding AutoRefreshEnabled}" />
 
-                <Button Grid.Column="4" Margin="0,0,10,0"
+                <Button Grid.Column="4" MinHeight="32" Margin="0,0,8,0"
                         Style="{StaticResource PrimaryButton}"
                         Command="{Binding ManualRefreshCommand}">
                     <Button.Content>
@@ -74,46 +107,28 @@
                     </Button.Content>
                 </Button>
 
-                <Button Grid.Column="5" Margin="0,0,10,0"
+                <Button Grid.Column="5" MinHeight="32" Margin="0,0,8,0"
                         Style="{StaticResource DangerButton}"
                         Content="结束进程"
                         Command="{Binding KillProcessCommand}" />
 
-                <Button Grid.Column="6"
+                <Button Grid.Column="6" MinHeight="32"
                         Style="{StaticResource SecondaryButton}"
                         Content="设置"
                         Command="{Binding OpenSettingsCommand}" />
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
+        <!-- 端口主表 -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,0,6">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <Border Grid.Row="0"
-                        Padding="12,8"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="0,0,0,1">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Text="{Binding SelectedCount, StringFormat=已选 {0} 条}" />
-                        <TextBlock Margin="16,0,0,0"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Text="{Binding FilteredCount, StringFormat=当前可见 {0} 条}" />
-                    </StackPanel>
-                </Border>
-
-                <Grid Grid.Row="1">
                 <DataGrid x:Name="PortsGrid"
                           Style="{StaticResource ModernDataGrid}"
                           ItemsSource="{Binding PortsView}"
                           SelectedItem="{Binding DetailPort, Mode=OneWay}"
                           PreviewMouseLeftButtonDown="OnPortsGridPreviewMouseLeftButtonDown">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Width="48" CanUserResize="False">
+                        <DataGridTemplateColumn Width="40" CanUserResize="False" CanUserSort="False">
                             <DataGridTemplateColumn.HeaderTemplate>
                                 <DataTemplate>
                                     <CheckBox Style="{StaticResource CircleCheckBox}"
@@ -129,42 +144,64 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="协议" Binding="{Binding Protocol}" Width="60" />
-                        <DataGridTextColumn Header="本地地址" Binding="{Binding LocalAddress}" Width="130" />
-                        <DataGridTextColumn Header="端口" Binding="{Binding LocalPort}" Width="70" />
-                        <DataGridTextColumn Header="远程地址" Binding="{Binding RemoteAddress}" Width="130" />
-                        <DataGridTextColumn Header="远程端口" Binding="{Binding RemotePort}" Width="80" />
-                        <DataGridTemplateColumn Header="状态" Width="110">
+
+                        <DataGridTextColumn Header="端口" Binding="{Binding LocalPort}" Width="64"
+                                            ElementStyle="{StaticResource PortCell}" />
+                        <DataGridTextColumn Header="进程名" Binding="{Binding ProcessName}" Width="105"
+                                            ElementStyle="{StaticResource ProcessNameCell}" />
+                        <DataGridTextColumn Header="进程 ID" Binding="{Binding ProcessId}" Width="72"
+                                            ElementStyle="{StaticResource ProcessIdCell}" />
+
+                        <DataGridTemplateColumn Header="状态" Width="108">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Style="{StaticResource StateBadge}"
                                             Background="{Binding State, Converter={StaticResource StateToBrush}}">
-                                        <TextBlock Text="{Binding State}" Foreground="White" FontSize="11" />
+                                        <TextBlock Text="{Binding State}"
+                                                   Foreground="White"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold" />
                                     </Border>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="进程 ID" Binding="{Binding ProcessId}" Width="80" />
-                        <DataGridTextColumn Header="进程名" Binding="{Binding ProcessName}" Width="150">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                    <Setter Property="ToolTip" Value="{Binding ProcessName}" />
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="进程路径" Binding="{Binding ProcessPath}" Width="*" MinWidth="200">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                    <Setter Property="ToolTip" Value="{Binding ProcessPath}" />
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="协议" Binding="{Binding Protocol}" Width="56" />
+                        <DataGridTextColumn Header="本地地址" Binding="{Binding LocalAddress}" Width="112"
+                                            ElementStyle="{StaticResource LocalAddressCell}" />
+                        <DataGridTextColumn Header="远程地址" Binding="{Binding RemoteAddress}" Width="112"
+                                            ElementStyle="{StaticResource RemoteAddressCell}" />
+                        <DataGridTextColumn Header="远程端口" Binding="{Binding RemotePort}" Width="84" />
+                        <DataGridTextColumn Header="进程路径" Binding="{Binding ProcessPath}" Width="*" MinWidth="120"
+                                            ElementStyle="{StaticResource PathCell}" />
                     </DataGrid.Columns>
                 </DataGrid>
 
+                <!-- 空表提示：刷新中隐藏且不拦截交互 -->
+                <Border Margin="0,31,0,0" IsHitTestVisible="False">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding FilteredCount}" Value="0" />
+                                        <Condition Binding="{Binding IsRefreshing}" Value="False" />
+                                        <Condition Binding="{Binding ShowRefreshOverlay}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="当前没有可显示的连接"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </Border>
+
                 <Border Background="#99000000"
+                        CornerRadius="10"
                         Visibility="{Binding ShowRefreshOverlay, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                         <ProgressBar IsIndeterminate="True" Width="200" Height="4" Margin="0,0,0,12" />
@@ -174,84 +211,184 @@
                                    HorizontalAlignment="Center" />
                     </StackPanel>
                 </Border>
-                </Grid>
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Margin="0,12,0,0"
+        <!-- 端口详情（无选中项时折叠，不占空间） -->
+        <ctrl:PortDetailPanel Grid.Row="2"
+                              DetailPort="{Binding DetailPort}"
+                              OpenFolderRequested="OnOpenFolderRequested" />
+
+        <!-- Windows 排除端口范围 -->
+        <Border Grid.Row="3"
                 Style="{StaticResource CardBorder}"
-                Padding="12"
+                Padding="10,8"
                 Visibility="{Binding ShowExcludedPortDiagnostics, Converter={StaticResource BoolToVisibility}}">
-            <StackPanel>
-                <DockPanel>
-                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
-                               Text="当前 Windows 排除端口范围" />
-                    <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource TextSecondaryBrush}"
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="0,0,0,5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"
+                               Text="Windows 排除端口范围" />
+                    <TextBlock Grid.Column="1"
+                               Margin="10,0,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center"
                                Text="{Binding ExcludedPortRanges.Count, StringFormat=共 {0} 个范围}" />
-                </DockPanel>
-                <TextBlock Margin="0,4,0,8" Foreground="{DynamicResource TextSecondaryBrush}"
-                           TextWrapping="Wrap" Text="{Binding ExcludedPortStatusMessage}" />
-                <Border Padding="8" Margin="0,0,0,8" Background="{DynamicResource SurfaceBrush}"
-                        Visibility="{Binding WinNatPausedByThisApp, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel>
-                        <TextBlock Foreground="{DynamicResource TextPrimaryBrush}" Text="{Binding WinNatStatusMessage}" TextWrapping="Wrap" />
-                        <Button Margin="0,6,0,0" HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"
-                                Content="恢复 WinNAT" Command="{Binding RestoreWinNatCommand}" />
-                    </StackPanel>
+                    <TextBlock Grid.Column="2"
+                               Margin="12,0,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding ExcludedPortStatusMessage}"
+                               Text="{Binding ExcludedPortStatusMessage}" />
+                </Grid>
+
+                <!-- WinNAT 状态：暂停时显示警告与恢复按钮，其余消息同样保留 -->
+                <Border Grid.Row="1" Margin="0,0,0,5" Padding="8,5" BorderThickness="1" CornerRadius="7">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding WinNatPausedByThisApp}" Value="False" />
+                                        <Condition Binding="{Binding WinNatStatusMessage}" Value="" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </MultiDataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding WinNatPausedByThisApp}" Value="False" />
+                                        <Condition Binding="{Binding WinNatStatusMessage}" Value="{x:Null}" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </MultiDataTrigger>
+                                <DataTrigger Binding="{Binding WinNatPausedByThisApp}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource WarningBackgroundBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Margin="0,0,2,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextWrapping="Wrap"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxHeight="42"
+                                   ToolTip="{Binding WinNatStatusMessage}"
+                                   Text="{Binding WinNatStatusMessage}" />
+                        <Button Grid.Column="1"
+                                Margin="8,0,0,0"
+                                Padding="10,4"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource PrimaryButton}"
+                                Content="恢复 WinNAT"
+                                Command="{Binding RestoreWinNatCommand}"
+                                Visibility="{Binding WinNatPausedByThisApp, Converter={StaticResource BoolToVisibility}}" />
+                    </Grid>
                 </Border>
-                <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource TextSecondaryBrush}"
-                           Text="{Binding WinNatStatusMessage}" TextWrapping="Wrap" />
-                <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource TextSecondaryBrush}"
-                           Text="要临时释放某个端口：先在上方搜索框输入单个端口号，再点击该端口所在范围的“临时释放端口”。" TextWrapping="Wrap" />
-                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+
+                <ScrollViewer Grid.Row="2"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding ExcludedPortRanges}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,3">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBlock Foreground="{DynamicResource TextPrimaryBrush}">
-                                        <Run Text="范围 " /><Run Text="{Binding DisplayRange, Mode=OneWay}" />
-                                        <Run Text=" · " /><Run Text="{Binding Protocol, Mode=OneWay}" /><Run Text="/" /><Run Text="{Binding IpFamily, Mode=OneWay}" />
-                                        <Run Text=" · " /><Run Text="{Binding DisplayAdminFlag, Mode=OneWay}" />
-                                        <Run Text=" · " /><Run Text="{Binding NumberOfPorts, Mode=OneWay}" /><Run Text=" 个端口" />
-                                    </TextBlock>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Margin="0,0,6,0" Style="{StaticResource SecondaryButton}" Content="临时释放端口"
-                                            Command="{Binding DataContext.TemporarilyReleasePortCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding}" />
-                                    <Button Style="{StaticResource SecondaryButton}" Content="解除此范围"
-                                            Command="{Binding DataContext.RemoveExcludedPortRangeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding}" />
-                                    </StackPanel>
-                                </Grid>
+                                <Border BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="0,1,0,0"
+                                        Padding="0,3">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Grid Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding DisplayRange}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Margin="10,0,0,0"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding Protocol, Mode=OneWay}" /><Run Text="/" /><Run Text="{Binding IpFamily, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding DisplayAdminFlag, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding NumberOfPorts, Mode=OneWay}" /><Run Text=" 个端口" />
+                                            </TextBlock>
+                                        </Grid>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Margin="0,0,6,0"
+                                                    Style="{StaticResource CompactButton}"
+                                                    Content="临时释放端口"
+                                                    ToolTip="先在上方搜索框输入要释放的单个端口号，再点击此按钮临时释放该端口"
+                                                    Command="{Binding DataContext.TemporarilyReleasePortCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource CompactButton}"
+                                                    Content="解除此范围"
+                                                    Command="{Binding DataContext.RemoveExcludedPortRangeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-            </StackPanel>
+            </Grid>
         </Border>
 
-        <ctrl:PortDetailPanel Grid.Row="3"
-                              Margin="0,12,0,0"
-                              DetailPort="{Binding DetailPort}"
-                              OpenFolderRequested="OnOpenFolderRequested" />
-
-        <Border Grid.Row="4" Margin="0,12,0,0"
-                Style="{StaticResource CardBorder}" Padding="10,8">
+        <!-- 底栏 -->
+        <Border Grid.Row="4" Style="{StaticResource CardBorder}" Padding="10,5" Margin="0,6,0,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0"
+                           Margin="0,0,12,0"
+                           VerticalAlignment="Center"
                            Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding StatusMessage}"
                            Text="{Binding StatusMessage}" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="{Binding SelectedCount, StringFormat=已选 {0} 条}" />
+                    <TextBlock Margin="10,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="{Binding FilteredCount, StringFormat=显示 {0} 条}" />
-                    <TextBlock Margin="12,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
+                    <TextBlock Margin="10,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="{Binding TotalCount, StringFormat=总计 {0} 条}" />
-                    <TextBlock Margin="12,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
+                    <TextBlock Margin="10,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="{Binding LastRefreshTime, StringFormat=上次刷新 {0:HH:mm:ss}}" />
                 </StackPanel>
             </Grid>

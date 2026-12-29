@@ -7,7 +7,7 @@
         <conv:NullToVisibilityConverter x:Key="NullToVisibility" />
     </UserControl.Resources>
 
-    <Border Style="{StaticResource CardBorder}" Padding="12,10"
+    <Border Style="{StaticResource CardBorder}" Padding="10,6" Margin="0,0,0,6"
             Visibility="{Binding DetailPort, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource NullToVisibility}}">
         <ContentControl Content="{Binding DetailPort, RelativeSource={RelativeSource AncestorType=UserControl}}">
             <ContentControl.ContentTemplate>
@@ -20,61 +20,93 @@
 
                         <Grid Grid.Row="0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1.25*" />
+                                <ColumnDefinition Width="1.05*" />
+                                <ColumnDefinition Width="1.1*" />
+                                <ColumnDefinition Width="0.65*" MinWidth="54" />
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="1.05*" />
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="端点" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Text="{Binding DisplayEndpoint}" Style="{StaticResource DetailValue}" />
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock Text="端点" Style="{StaticResource DetailLabel}" Margin="0,0,0,1" />
+                                <TextBlock Text="{Binding DisplayEndpoint}"
+                                           Style="{StaticResource DetailValueCompact}"
+                                           ToolTip="{Binding DisplayEndpoint}" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Text="远程端点" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Text="{Binding DisplayRemoteEndpoint}" Style="{StaticResource DetailValue}" />
+                            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                <TextBlock Text="远程端点" Style="{StaticResource DetailLabel}" Margin="0,0,0,1" />
+                                <TextBlock Text="{Binding DisplayRemoteEndpoint}"
+                                           Style="{StaticResource DetailValueCompact}"
+                                           ToolTip="{Binding DisplayRemoteEndpoint}" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="进程" Style="{StaticResource DetailLabel}" />
+                            <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                                <TextBlock Text="进程" Style="{StaticResource DetailLabel}" Margin="0,0,0,1" />
                                 <TextBlock Text="{Binding DisplayProcessName}"
-                                           Style="{StaticResource DetailValue}"
-                                           TextTrimming="CharacterEllipsis"
+                                           Style="{StaticResource DetailValueCompact}"
                                            ToolTip="{Binding DisplayProcessName}" />
-                                <TextBlock Text="进程 ID" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Text="{Binding DisplayProcessId}" Style="{StaticResource DetailValue}" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="3">
-                                <TextBlock Text="协议 / 状态" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Style="{StaticResource DetailValue}">
-                                    <Run Text="{Binding Protocol, Mode=OneWay}" />
-                                    <Run Text=" · " />
-                                    <Run Text="{Binding State, Mode=OneWay}" />
+                            <StackPanel Grid.Column="3" Margin="0,0,10,0">
+                                <TextBlock Text="进程 ID" Style="{StaticResource DetailLabel}" Margin="0,0,0,1" />
+                                <TextBlock Text="{Binding DisplayProcessId}"
+                                           Style="{StaticResource DetailValueCompact}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4" Margin="0,0,10,0">
+                                <TextBlock Text="协议 / 状态" Style="{StaticResource DetailLabel}" Margin="0,0,0,1" />
+                                <TextBlock Style="{StaticResource DetailValueCompact}">
+                                    <Run Text="{Binding Protocol, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding State, Mode=OneWay}" />
                                 </TextBlock>
-                                <TextBlock Text="来源" Style="{StaticResource DetailLabel}" />
-                                <TextBlock Text="{Binding DisplaySource}" Style="{StaticResource DetailValue}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="5">
+                                <TextBlock Text="来源" Style="{StaticResource DetailLabel}" Margin="0,0,0,1" />
+                                <TextBlock Text="{Binding DisplaySource}"
+                                           Style="{StaticResource DetailValueCompact}"
+                                           Margin="0"
+                                           ToolTip="{Binding DisplaySource}" />
                             </StackPanel>
                         </Grid>
 
-                        <StackPanel Grid.Row="1" Margin="0,4,0,0">
-                            <TextBlock Text="进程路径（双击打开文件夹）" Style="{StaticResource DetailLabel}" />
-                            <Border Background="{DynamicResource RowHoverBrush}"
-                                    BorderBrush="{DynamicResource BorderBrush}"
+                        <Grid Grid.Row="1" Margin="0,3,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="进程路径（双击打开文件夹）"
+                                       Style="{StaticResource DetailLabel}"
+                                       Margin="0,0,8,0"
+                                       VerticalAlignment="Center" />
+                            <Border Grid.Column="1"
                                     BorderThickness="1"
-                                    CornerRadius="8"
-                                    Padding="10,8"
-                                    MinHeight="40"
-                                    MouseLeftButtonDown="OnOpenFolderMouseLeftButtonDown"
+                                    CornerRadius="6"
+                                    Padding="8,3"
+                                    MinHeight="26"
                                     Cursor="Hand"
+                                    MouseLeftButtonDown="OnOpenFolderMouseLeftButtonDown"
                                     ToolTip="{Binding DisplayProcessPath}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                                 <TextBlock Text="{Binding DisplayProcessPath}"
                                            Foreground="{DynamicResource TextPrimaryBrush}"
                                            FontSize="{DynamicResource BaseFontSize}"
-                                           TextWrapping="Wrap" />
+                                           TextTrimming="CharacterEllipsis"
+                                           TextWrapping="NoWrap" />
                             </Border>
-                        </StackPanel>
+                        </Grid>
                     </Grid>
                 </DataTemplate>
             </ContentControl.ContentTemplate>

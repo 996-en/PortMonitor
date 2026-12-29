@@ -20,9 +20,12 @@ public sealed class SettingsService
     public SettingsService()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var directory = Path.Combine(appData, "PortMonitor");
-        Directory.CreateDirectory(directory);
-        _settingsPath = Path.Combine(directory, "settings.json");
+        _settingsPath = Path.Combine(appData, "PortMonitor", "settings.json");
+    }
+
+    internal SettingsService(string settingsPath)
+    {
+        _settingsPath = settingsPath;
     }
 
     public AppSettings Current { get; private set; } = AppSettings.CreateDefault();
@@ -34,7 +37,6 @@ public sealed class SettingsService
         if (!File.Exists(_settingsPath))
         {
             Current = AppSettings.CreateDefault();
-            Save(Current);
             return Current;
         }
 
@@ -55,6 +57,11 @@ public sealed class SettingsService
     {
         Current = settings;
         var json = JsonSerializer.Serialize(settings, JsonOptions);
+        var directory = Path.GetDirectoryName(_settingsPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
         File.WriteAllText(_settingsPath, json);
         SettingsChanged?.Invoke(this, settings);
     }

@@ -14,6 +14,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ThemeService _themeService;
     private readonly Action? _onRefreshSettingsChanged;
     private readonly Action? _onNavigateBack;
+    private bool _isLoading;
 
     public SettingsViewModel(
         SettingsService settingsService,
@@ -109,11 +110,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void LoadFromCurrent()
     {
         var settings = _settingsService.Current;
-        ThemeMode = settings.ThemeMode;
-        AccentColor = settings.AccentColor;
-        FontSize = settings.FontSize;
-        AutoRefreshIntervalSeconds = settings.AutoRefreshIntervalSeconds;
-        AutoRefreshEnabled = settings.AutoRefreshEnabled;
+        _isLoading = true;
+        try
+        {
+            ThemeMode = settings.ThemeMode;
+            AccentColor = settings.AccentColor;
+            FontSize = settings.FontSize;
+            AutoRefreshIntervalSeconds = settings.AutoRefreshIntervalSeconds;
+            AutoRefreshEnabled = settings.AutoRefreshEnabled;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     public void RestoreSavedTheme()
@@ -122,7 +131,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         _themeService.Apply(_settingsService.Current);
     }
 
-    private void Preview() => _themeService.Apply(BuildSettings());
+    private void Preview()
+    {
+        if (!_isLoading)
+        {
+            _themeService.Apply(BuildSettings());
+        }
+    }
 
     private AppSettings BuildSettings() => new()
     {

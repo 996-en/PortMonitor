@@ -29,10 +29,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly HashSet<string> _selectedKeys = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _refreshCts;
     private CancellationTokenSource? _excludedPortRefreshCts;
+    private bool _isKillOperationInProgress;
+    private bool _isDisposed;
+    private bool _isApplyingRefreshSettings;
     private readonly List<ExcludedPortRangeInfo> _allExcludedPortRanges = [];
     private DateTime _lastExcludedPortReadUtc = DateTime.MinValue;
     private string? _detailPortKey;
     private bool _suppressSelectAllUpdate;
+    private bool _isBulkSelectionUpdate;
 
     public MainViewModel()
         : this(new PortScannerService(), new ProcessKillService(), AppServices.Settings, AppServices.Theme, new ExcludedPortRangeService(), new WinNatService())
@@ -59,7 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _portsView.Filter = FilterPort;
 
         _autoRefreshTimer = new DispatcherTimer();
-        _autoRefreshTimer.Tick += async (_, _) => await RefreshAsync(RefreshKind.Auto);
+        _autoRefreshTimer.Tick += OnAutoRefreshTimerTick;
 
         Settings = new SettingsViewModel(
             _settingsService,
@@ -68,7 +72,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             NavigateToMain);
 
         ApplyRefreshSettings();
-        _settingsService.SettingsChanged += (_, _) => ApplyRefreshSettings();
     }
 
     public SettingsViewModel Settings { get; }
@@ -181,6 +184,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnAutoRefreshEnabledChanged(bool value)
     {
+        if (_isApplyingRefreshSettings)
+        {
+            return;
+        }
+
         if (value)
         {
             _autoRefreshTimer.Start();
@@ -193,6 +201,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         PersistRefreshSettings();
+    }
+
+    private async void OnAutoRefreshTimerTick(object? sender, EventArgs e) => await HandleAutoRefreshTickAsync();
+
+    internal Task HandleAutoRefreshTickAsync()
+    {
+        if (_isDisposed || IsRefreshing || _isKillOperationInProgress)
+        {
+            return Task.CompletedTask;
+        }
+
+        return RefreshAsync(RefreshKind.Auto);
     }
 
     [RelayCommand]
@@ -478,15 +498,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task RefreshAsync(RefreshKind kind)
     {
-        _refreshCts?.Cancel();
-        _refreshCts = new CancellationTokenSource();
-
-        var showOverlay = kind == RefreshKind.Manual;
-        if (showOverlay)
+        if (_isDisposed)
         {
-            ShowRefreshOverlay = true;
+            return;
         }
 
+        var refreshCts = new CancellationTokenSource();
+        var previousCts = _refreshCts;
+        _refreshCts = refreshCts;
+        previousCts?.Cancel();
+        var token = refreshCts.Token;
+
+        var showOverlay = kind == RefreshKind.Manual;
+        ShowRefreshOverlay = showOverlay;
         IsRefreshing = true;
         StatusMessage = kind switch
         {
@@ -494,16 +518,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshKind.Initial => "正在加载...",
             _ => "正在刷新..."
         };
-        ManualRefreshCommand.NotifyCanExecuteChanged();
 
         var overlayStartedAt = showOverlay ? DateTime.UtcNow : default;
-
         try
         {
-            var results = await _portScanner.ScanAsync(_refreshCts.Token);
+            var results = await _portScanner.ScanAsync(token);
+            if (!IsCurrentRefresh(refreshCts) || token.IsCancellationRequested)
+            {
+                return;
+            }
+
             ReplacePortResults(results);
 
-            await RefreshExcludedPortRangesAsync(kind, _refreshCts.Token);
+            await RefreshExcludedPortRangesAsync(kind, token, refreshCts);
+            if (!IsCurrentRefresh(refreshCts) || token.IsCancellationRequested)
+            {
+                return;
+            }
 
             LastRefreshTime = DateTime.Now;
             TotalCount = AllPorts.Count;
@@ -526,10 +557,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = "刷新已取消";
+            if (IsCurrentRefresh(refreshCts))
+            {
+                StatusMessage = "刷新已取消";
+            }
         }
         catch (Exception ex)
         {
+            if (!IsCurrentRefresh(refreshCts))
+            {
+                return;
+            }
+
             StatusMessage = "刷新失败";
             Log.Error(ex, "刷新端口列表失败");
             if (kind == RefreshKind.Manual)
@@ -543,21 +582,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            if (showOverlay)
+            var stillCurrent = IsCurrentRefresh(refreshCts);
+            if (stillCurrent && showOverlay)
             {
                 var remaining = ManualRefreshOverlayMinMs - (int)(DateTime.UtcNow - overlayStartedAt).TotalMilliseconds;
                 if (remaining > 0)
                 {
-                    await Task.Delay(remaining);
+                    try
+                    {
+                        await Task.Delay(remaining, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
                 }
-
-                ShowRefreshOverlay = false;
             }
 
-            IsRefreshing = false;
-            ManualRefreshCommand.NotifyCanExecuteChanged();
+            if (stillCurrent && IsCurrentRefresh(refreshCts))
+            {
+                if (showOverlay)
+                {
+                    ShowRefreshOverlay = false;
+                }
+                IsRefreshing = false;
+            }
+
+            if (ReferenceEquals(_refreshCts, refreshCts))
+            {
+                _refreshCts = null;
+            }
+            refreshCts.Dispose();
         }
     }
+
+    private bool IsCurrentRefresh(CancellationTokenSource refreshCts) =>
+        !_isDisposed && ReferenceEquals(_refreshCts, refreshCts);
 
     private const int ManualRefreshOverlayMinMs = 350;
     private static readonly TimeSpan ExcludedPortAutoRefreshInterval = TimeSpan.FromSeconds(15);
@@ -601,6 +660,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         try
         {
+            _isKillOperationInProgress = true;
             var batchResult = await _processKillService.KillBatchAsync(targets);
             successCount = batchResult.SuccessCount;
             failedCount = batchResult.FailedCount;
@@ -651,6 +711,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            _isKillOperationInProgress = false;
             KillProcessCommand.NotifyCanExecuteChanged();
         }
     }
@@ -721,8 +782,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RefreshExcludedPortRangesAsync(RefreshKind kind, CancellationToken cancellationToken)
+    private async Task RefreshExcludedPortRangesAsync(
+        RefreshKind kind, CancellationToken cancellationToken, CancellationTokenSource refreshCts)
     {
+        if (!IsCurrentRefresh(refreshCts) || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         var force = kind is RefreshKind.Initial or RefreshKind.Manual;
         if (!force && DateTime.UtcNow - _lastExcludedPortReadUtc < ExcludedPortAutoRefreshInterval)
         {
@@ -730,9 +797,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _excludedPortRefreshCts?.Cancel();
-        var refreshCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _excludedPortRefreshCts = refreshCts;
-        var token = refreshCts.Token;
+        var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _excludedPortRefreshCts = linkedCts;
+        var token = linkedCts.Token;
         ShowExcludedPortDiagnostics = true;
         if (kind == RefreshKind.Initial || _allExcludedPortRanges.Count == 0)
         {
@@ -742,6 +809,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var result = await _excludedPortRangeService.ReadAsync(token);
+            if (!IsCurrentRefresh(refreshCts) || !ReferenceEquals(_excludedPortRefreshCts, linkedCts)
+                || token.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (result.Status != ExcludedPortRangeReadStatus.Success)
             {
                 ExcludedPortStatusMessage = result.Status == ExcludedPortRangeReadStatus.TimedOut
@@ -766,16 +839,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            if (!IsCurrentRefresh(refreshCts) || !ReferenceEquals(_excludedPortRefreshCts, linkedCts)
+                || token.IsCancellationRequested)
+            {
+                return;
+            }
+
             Log.Error(ex, "读取 Windows 排除端口范围失败");
             ExcludedPortStatusMessage = $"读取排除范围失败：{ex.Message}";
         }
         finally
         {
-            if (ReferenceEquals(_excludedPortRefreshCts, refreshCts))
+            if (ReferenceEquals(_excludedPortRefreshCts, linkedCts))
             {
                 _excludedPortRefreshCts = null;
             }
-            refreshCts.Dispose();
+            linkedCts.Dispose();
         }
     }
 
@@ -841,14 +920,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _selectedKeys.Remove(port.SelectionKey);
         }
 
+        if (_isBulkSelectionUpdate)
+        {
+            return;
+        }
+
         UpdateSelectionState();
     }
 
     private void SetFilteredSelection(bool selected)
     {
-        foreach (var port in _portsView.Cast<PortOccupancyInfo>())
+        _isBulkSelectionUpdate = true;
+        try
         {
-            port.IsSelected = selected;
+            foreach (var port in _portsView.Cast<PortOccupancyInfo>())
+            {
+                port.IsSelected = selected;
+            }
+        }
+        finally
+        {
+            _isBulkSelectionUpdate = false;
+            UpdateSelectionState();
         }
     }
 
@@ -945,9 +1038,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ApplyRefreshSettings()
     {
         var settings = _settingsService.Current;
-        AutoRefreshEnabled = settings.AutoRefreshEnabled;
-        _autoRefreshTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(settings.AutoRefreshIntervalSeconds, 2, 300));
+        _isApplyingRefreshSettings = true;
+        try
+        {
+            AutoRefreshEnabled = settings.AutoRefreshEnabled;
+        }
+        finally
+        {
+            _isApplyingRefreshSettings = false;
+        }
 
+        _autoRefreshTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(settings.AutoRefreshIntervalSeconds, 2, 300));
         if (AutoRefreshEnabled)
         {
             _autoRefreshTimer.Start();
@@ -967,10 +1068,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _isDisposed = true;
         _autoRefreshTimer.Stop();
-        _refreshCts?.Cancel();
-        _excludedPortRefreshCts?.Cancel();
-        _excludedPortRefreshCts?.Dispose();
-        _refreshCts?.Dispose();
+        _autoRefreshTimer.Tick -= OnAutoRefreshTimerTick;
+
+        var refreshCts = _refreshCts;
+        _refreshCts = null;
+        refreshCts?.Cancel();
+
+        var excludedPortRefreshCts = _excludedPortRefreshCts;
+        _excludedPortRefreshCts = null;
+        excludedPortRefreshCts?.Cancel();
     }
 }

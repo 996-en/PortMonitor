@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/PortMonitor/PortMonitor.csproj" />
+    <Project Path="src/PortMonitor.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ExcludedPortRange.Tests/ExcludedPortRange.Tests.csproj" />
   </Folder>
 </Solution>

@@ -8,80 +8,143 @@ namespace PortMonitor.Services;
 /// </summary>
 public sealed partial class DockerPortScanner
 {
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(1);
+    private readonly Func<ProcessStartInfo, Process?> _startProcess;
+    private readonly TimeSpan _timeout;
+
     [GeneratedRegex(@"((?:[\d\.]+|(?:\[::\])):(\d+))->(\d+)/(tcp|udp)", RegexOptions.IgnoreCase)]
     private static partial Regex PortMappingRegex();
 
-    public IReadOnlyList<PortMonitor.Models.PortOccupancyInfo> Scan()
+    public DockerPortScanner() : this(Process.Start, DefaultTimeout)
     {
-        if (!IsDockerAvailable())
-        {
-            return [];
-        }
-
-        try
-        {
-            var output = RunDockerPs();
-            return ParseDockerOutput(output);
-        }
-        catch
-        {
-            return [];
-        }
     }
 
-    private static bool IsDockerAvailable()
+    internal DockerPortScanner(Func<ProcessStartInfo, Process?> startProcess, TimeSpan timeout)
     {
+        _startProcess = startProcess ?? throw new ArgumentNullException(nameof(startProcess));
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+        }
+
+        _timeout = timeout;
+    }
+
+    public IReadOnlyList<PortMonitor.Models.PortOccupancyInfo> Scan() =>
+        ScanAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+    public async Task<IReadOnlyList<PortMonitor.Models.PortOccupancyInfo>> ScanAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Process? process;
         try
         {
             var startInfo = new ProcessStartInfo
             {
                 FileName = "docker",
-                Arguments = "version --format {{.Server.Version}}",
+                Arguments = "ps --format \"{{.Names}}\t{{.Ports}}\"",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
 
-            using var process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return false;
-            }
-
-            process.WaitForExit(5000);
-            return process.ExitCode == 0;
+            process = _startProcess(startInfo);
         }
         catch
         {
-            return false;
+            cancellationToken.ThrowIfCancellationRequested();
+            return [];
+        }
+
+        if (process is null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return [];
+        }
+
+        using (process)
+        {
+            Task<string> outputTask;
+            Task<string> errorTask;
+            try
+            {
+                outputTask = process.StandardOutput.ReadToEndAsync();
+                errorTask = process.StandardError.ReadToEndAsync();
+            }
+            catch
+            {
+                await CleanupAsync(process, null, null).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                return [];
+            }
+
+            try
+            {
+                await Task.WhenAll(process.WaitForExitAsync(), outputTask, errorTask)
+                    .WaitAsync(_timeout, cancellationToken)
+                    .ConfigureAwait(false);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (process.ExitCode != 0)
+                {
+                    return [];
+                }
+
+                var results = ParseDockerOutput(await outputTask.ConfigureAwait(false));
+                cancellationToken.ThrowIfCancellationRequested();
+                return results;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await CleanupAsync(process, outputTask, errorTask).ConfigureAwait(false);
+                throw;
+            }
+            catch
+            {
+                await CleanupAsync(process, outputTask, errorTask).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                return [];
+            }
         }
     }
 
-    private static string RunDockerPs()
+    private static async Task CleanupAsync(Process process, Task<string>? outputTask, Task<string>? errorTask)
     {
-        var startInfo = new ProcessStartInfo
+        try
         {
-            FileName = "docker",
-            Arguments = "ps --format \"{{.Names}}\t{{.Ports}}\"",
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("无法启动 docker 命令");
-
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit(10000);
-
-        if (process.ExitCode != 0)
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch
         {
-            throw new InvalidOperationException(process.StandardError.ReadToEnd());
+            // 子进程可能已退出或无法结束，继续做有界清理。
         }
 
-        return output;
+        var pending = new List<Task>(3) { process.WaitForExitAsync() };
+        if (outputTask is not null)
+        {
+            pending.Add(outputTask);
+        }
+
+        if (errorTask is not null)
+        {
+            pending.Add(errorTask);
+        }
+
+        try
+        {
+            await Task.WhenAll(pending).WaitAsync(CleanupTimeout).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 清理等待有上限，避免调用无限阻塞。
+        }
     }
 
     private static List<PortMonitor.Models.PortOccupancyInfo> ParseDockerOutput(string output)

@@ -17,40 +17,77 @@ public sealed class ExcludedPortRangeService : IExcludedPortRangeService
     private static readonly string NetshPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.System), "netsh.exe");
 
-    public async Task<ExcludedPortRangeReadResult> ReadAsync(CancellationToken cancellationToken = default)
+    public Task<ExcludedPortRangeReadResult> ReadAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(RunReadQueryAsync, cancellationToken);
+
+    private static async Task<CommandResult> RunReadQueryAsync(string arguments, CancellationToken cancellationToken)
     {
-        var ranges = new List<ExcludedPortRangeInfo>();
-        foreach (var ipFamily in new[] { "ipv4", "ipv6" })
+        using var process = CreateNetshProcess(arguments, useShellExecute: false);
+        return await RunProcessAsync(process, cancellationToken, cleanupOnCancellation: true);
+    }
+
+    private static Process CreateNetshProcess(string arguments, bool useShellExecute) => new()
+    {
+        StartInfo = new ProcessStartInfo(NetshPath, arguments)
         {
-            foreach (var protocol in new[] { "tcp", "udp" })
+            UseShellExecute = useShellExecute, Verb = useShellExecute ? "runas" : string.Empty,
+            CreateNoWindow = !useShellExecute, RedirectStandardOutput = !useShellExecute,
+            RedirectStandardError = !useShellExecute, WindowStyle = ProcessWindowStyle.Hidden
+        }
+    };
+
+    internal async Task<ExcludedPortRangeReadResult> ReadAsync(
+        Func<string, CancellationToken, Task<CommandResult>> query,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var queries = new (string IpFamily, string Protocol)[]
+        {
+            ("ipv4", "tcp"),
+            ("ipv4", "udp"),
+            ("ipv6", "tcp"),
+            ("ipv6", "udp"),
+        };
+        var results = await Task.WhenAll(queries.Select(item =>
+            RunQueryAsync(query, item.IpFamily, item.Protocol, cancellationToken)));
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var ranges = new List<ExcludedPortRangeInfo>();
+        for (var index = 0; index < results.Length; index++)
+        {
+            var (ipFamily, protocol) = queries[index];
+            var result = results[index];
+            if (result.Status != ExcludedPortRangeReadStatus.Success)
             {
-                CommandResult result;
-                try
-                {
-                    result = await RunNetshAsync(
-                        $"interface {ipFamily} show excludedportrange protocol={protocol} store=active",
-                        useShellExecute: false, cancellationToken);
-                }
-                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-                {
-                    return new(ExcludedPortRangeReadStatus.Failed, [], ex.Message);
-                }
-                if (result.Status != ExcludedPortRangeReadStatus.Success)
-                {
-                    return new(result.Status, [], result.Error);
-                }
-
-                if (result.ExitCode != 0)
-                {
-                    return new(ExcludedPortRangeReadStatus.Failed, [],
-                        $"netsh 查询失败（退出码 {result.ExitCode}）：{result.Error ?? result.Output}");
-                }
-
-                ranges.AddRange(ParseRanges(result.Output, protocol.ToUpperInvariant(), ipFamily));
+                return new(result.Status, [], result.Error);
             }
+
+            if (result.ExitCode != 0)
+            {
+                return new(ExcludedPortRangeReadStatus.Failed, [],
+                    $"netsh 查询失败（退出码 {result.ExitCode}）：{result.Error ?? result.Output}");
+            }
+
+            ranges.AddRange(ParseRanges(result.Output, protocol.ToUpperInvariant(), ipFamily));
         }
 
         return new(ExcludedPortRangeReadStatus.Success, ranges);
+    }
+
+    private static async Task<CommandResult> RunQueryAsync(
+        Func<string, CancellationToken, Task<CommandResult>> query,
+        string ipFamily, string protocol, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await query(
+                $"interface {ipFamily} show excludedportrange protocol={protocol} store=active",
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            return new(ExcludedPortRangeReadStatus.Failed, -1, string.Empty, ex.Message);
+        }
     }
 
     public async Task<ExcludedPortRangeRemoveResult> RemoveAsync(
@@ -167,17 +204,23 @@ public sealed class ExcludedPortRangeService : IExcludedPortRangeService
         left.Protocol == right.Protocol && left.IpFamily == right.IpFamily
         && left.StartPort == right.StartPort && left.NumberOfPorts == right.NumberOfPorts;
 
-    private static async Task<CommandResult> RunNetshAsync(string arguments, bool useShellExecute, CancellationToken cancellationToken)
+    private static async Task<CommandResult> RunNetshAsync(
+        string arguments, bool useShellExecute, CancellationToken cancellationToken)
     {
-        using var process = new Process { StartInfo = new ProcessStartInfo(NetshPath, arguments)
-        {
-            UseShellExecute = useShellExecute, Verb = useShellExecute ? "runas" : string.Empty,
-            CreateNoWindow = !useShellExecute, RedirectStandardOutput = !useShellExecute,
-            RedirectStandardError = !useShellExecute, WindowStyle = ProcessWindowStyle.Hidden
-        }};
+        using var process = CreateNetshProcess(arguments, useShellExecute);
+        return await RunProcessAsync(process, cancellationToken);
+    }
+
+    internal static async Task<CommandResult> RunProcessAsync(
+        Process process, CancellationToken cancellationToken, bool cleanupOnCancellation = false)
+    {
         process.Start();
-        var outputTask = !useShellExecute ? ReadNetshOutputAsync(process.StandardOutput.BaseStream) : Task.FromResult(string.Empty);
-        var errorTask = !useShellExecute ? ReadNetshOutputAsync(process.StandardError.BaseStream) : Task.FromResult(string.Empty);
+        var outputTask = process.StartInfo.RedirectStandardOutput
+            ? ReadNetshOutputAsync(process.StandardOutput.BaseStream)
+            : Task.FromResult(string.Empty);
+        var errorTask = process.StartInfo.RedirectStandardError
+            ? ReadNetshOutputAsync(process.StandardError.BaseStream)
+            : Task.FromResult(string.Empty);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(CommandTimeout);
         try
@@ -188,9 +231,11 @@ public sealed class ExcludedPortRangeService : IExcludedPortRangeService
             return new(ExcludedPortRangeReadStatus.Success,
                 process.ExitCode, output, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested || cleanupOnCancellation)
         {
             try { if (!process.HasExited) process.Kill(true); } catch { }
+            if (cancellationToken.IsCancellationRequested)
+                throw;
             return new(ExcludedPortRangeReadStatus.TimedOut, -1, string.Empty, "netsh 操作超时");
         }
     }
@@ -202,5 +247,5 @@ public sealed class ExcludedPortRangeService : IExcludedPortRangeService
         return NetshOutputDecoder.Decode(buffer.ToArray());
     }
 
-    private sealed record CommandResult(ExcludedPortRangeReadStatus Status, int ExitCode, string Output, string? Error = null);
+    internal sealed record CommandResult(ExcludedPortRangeReadStatus Status, int ExitCode, string Output, string? Error = null);
 }

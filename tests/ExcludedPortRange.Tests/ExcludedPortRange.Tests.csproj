@@ -7,6 +7,6 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PortMonitor\PortMonitor.csproj" />
+    <ProjectReference Include="..\..\src\PortMonitor.csproj" />
   </ItemGroup>
 </Project>

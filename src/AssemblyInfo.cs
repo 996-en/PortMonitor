@@ -1,4 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Windows;
+
+[assembly: InternalsVisibleTo("ExcludedPortRange.Tests")]
 
 [assembly: ThemeInfo(
     // 主题专用资源字典所在位置

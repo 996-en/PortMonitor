@@ -9,7 +9,7 @@ namespace PortMonitor.Services;
 /// <summary>
 /// 应用浅色/深色主题与强调色。
 /// </summary>
-public sealed class ThemeService
+public class ThemeService
 {
     private readonly SettingsService _settingsService;
     private ResourceDictionary? _colorDictionary;
@@ -17,11 +17,10 @@ public sealed class ThemeService
     public ThemeService(SettingsService settingsService)
     {
         _settingsService = settingsService;
-        _settingsService.SettingsChanged += (_, settings) => Apply(settings);
         SystemEventsHelper.SystemThemeChanged += () => Apply(_settingsService.Current);
     }
 
-    public void Apply(AppSettings settings)
+    public virtual void Apply(AppSettings settings)
     {
         var app = Application.Current;
         if (app is null)

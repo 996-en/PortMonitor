@@ -13,9 +13,9 @@ public sealed class PortScannerService : IPortScanner
     private readonly DockerPortScanner _dockerScanner = new();
 
     public Task<IReadOnlyList<PortOccupancyInfo>> ScanAsync(CancellationToken cancellationToken = default) =>
-        Task.Run(() => ScanInternal(cancellationToken), cancellationToken);
+        Task.Run(() => ScanInternalAsync(cancellationToken), cancellationToken);
 
-    private IReadOnlyList<PortOccupancyInfo> ScanInternal(CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<PortOccupancyInfo>> ScanInternalAsync(CancellationToken cancellationToken)
     {
         var rawEntries = IpHelperNative.GetAllEntries();
         var processCache = new Dictionary<int, (string Name, string Path)>();
@@ -45,7 +45,10 @@ public sealed class PortScannerService : IPortScanner
             seenKeys.Add(item.MergeKey);
         }
 
-        foreach (var dockerEntry in _dockerScanner.Scan())
+        cancellationToken.ThrowIfCancellationRequested();
+        var dockerEntries = await _dockerScanner.ScanAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var dockerEntry in dockerEntries)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -57,6 +60,8 @@ public sealed class PortScannerService : IPortScanner
             results.Add(dockerEntry);
             seenKeys.Add(dockerEntry.MergeKey);
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         return results
             .OrderBy(p => p.LocalPort)

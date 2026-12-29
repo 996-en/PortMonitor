@@ -2,6 +2,12 @@ using PortMonitor.Services;
 using System.Reflection;
 using System.Text;
 
+if (args.Length > 0 && args[0] == "--fake-docker")
+{
+    DockerScanTests.RunFakeDocker(args);
+    return;
+}
+
 static void Assert(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
@@ -50,6 +56,12 @@ var oemError = oemEncoding.GetBytes("拒绝访问。\r\n");
 Assert(DecodeNetshOutput(oemError).Contains("拒绝访问。"), "OEM/GBK 中文错误回退解码失败");
 
 Console.WriteLine("ExcludedPortRange parser tests passed.");
+
+SelectionBatchTests.Run();
+RefreshSettingsTests.Run();
+DailyLogTests.Run();
+await DockerScanTests.RunAsync();
+await ParallelRangeTests.RunAsync();
 
 if (args.Contains("--live"))
 {

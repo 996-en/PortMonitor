@@ -18,6 +18,8 @@
     <Color x:Key="ScrollBarThumbColor">#CBD5E1</Color>
     <Color x:Key="ScrollBarThumbHoverColor">#94A3B8</Color>
     <Color x:Key="ScrollBarTrackColor">#F8FAFC</Color>
+    <Color x:Key="WarningBackgroundColor">#FFF7ED</Color>
+    <Color x:Key="WarningBorderColor">#FDBA74</Color>
 
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource PrimaryColor}" />
     <SolidColorBrush x:Key="PrimaryHoverBrush" Color="{StaticResource PrimaryHoverColor}" />
@@ -36,5 +38,7 @@
     <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="{StaticResource ScrollBarThumbColor}" />
     <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="{StaticResource ScrollBarThumbHoverColor}" />
     <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="{StaticResource ScrollBarTrackColor}" />
+    <SolidColorBrush x:Key="WarningBackgroundBrush" Color="{StaticResource WarningBackgroundColor}" />
+    <SolidColorBrush x:Key="WarningBorderBrush" Color="{StaticResource WarningBorderColor}" />
 
 </ResourceDictionary>

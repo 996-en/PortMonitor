@@ -23,6 +23,8 @@ Windows 端口监控工具，可查看 TCP/UDP 端口占用情况，并按需结
 |------|------|------|
 | [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 编译、运行、发布 | Windows x64 安装包 |
 
+> **注意：** 项目目标框架为 .NET 8，但 `PortMonitor.slnx` 解决方案文件需要 **.NET SDK 9.0.200 或更高版本** 才能被 `dotnet build` 加载。若仅安装 .NET 8 SDK，请直接构建或发布单个 `src\PortMonitor.csproj`。
+
 安装后验证：
 
 ```powershell
@@ -33,9 +35,37 @@ dotnet --version
 
 ```powershell
 cd 项目根目录
-dotnet build src\PortMonitor\PortMonitor.csproj
-dotnet run --project src\PortMonitor\PortMonitor.csproj
+dotnet build src\PortMonitor.csproj
+dotnet run --project src\PortMonitor.csproj
 ```
+
+### 构建与离线测试
+
+正常构建解决方案：
+
+```powershell
+dotnet build PortMonitor.slnx
+```
+
+首次构建可能需要联网还原 NuGet 依赖；依赖已还原后，构建可加 `--no-restore` 跳过还原：
+
+```powershell
+dotnet build PortMonitor.slnx --no-restore
+```
+
+若只安装了 .NET 8 SDK（无法直接加载 `.slnx`），可以直接构建测试项目：
+
+```powershell
+dotnet build tests\ExcludedPortRange.Tests\ExcludedPortRange.Tests.csproj
+```
+
+构建完成后直接运行测试 DLL：
+
+```powershell
+dotnet tests\ExcludedPortRange.Tests\bin\Debug\net8.0-windows\ExcludedPortRange.Tests.dll
+```
+
+运行测试需要 .NET 8 桌面运行时。测试程序默认只执行离线检查（不启用 `--live`）；`--live` 是可选参数，传入后会读取本机排除端口范围和 WinNAT 状态。
 
 ### 查看和解除排除端口范围
 
@@ -69,7 +99,7 @@ Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 适合自用或拷贝给他人直接运行，**目标电脑无需安装 .NET**。
 
 ```powershell
-dotnet publish src\PortMonitor\PortMonitor.csproj `
+dotnet publish src\PortMonitor.csproj `
   -c Release `
   -r win-x64 `
   --self-contained true `
@@ -104,6 +134,8 @@ dotnet publish src\PortMonitor\PortMonitor.csproj `
 .\scripts\publish.ps1
 ```
 
+脚本会按自身所在目录定位项目根目录，可在任意当前目录下调用。
+
 脚本会自动：
 
 1. 执行 `dotnet publish`，生成 `publish\PortMonitor.exe`
@@ -134,7 +166,7 @@ dotnet publish src\PortMonitor\PortMonitor.csproj `
 
 发新版本时，请同步修改：
 
-- `src\PortMonitor\PortMonitor.csproj` → `<Version>1.0.0</Version>`
+- `src\PortMonitor.csproj` → `<Version>1.0.0</Version>`
 - `installer\setup.iss` → `#define MyAppVersion "1.0.0"`
 
 ---
@@ -145,7 +177,7 @@ dotnet publish src\PortMonitor\PortMonitor.csproj `
 |------|------|----------|
 | `publish/` | `dotnet publish` 输出 | 可删，重新 publish 即可 |
 | `dist/` | Inno Setup 生成的安装包 | 可删，重新编译即可 |
-| `src/PortMonitor/bin/`、`obj/` | 编译缓存 | 可删，`dotnet clean` 清理 |
+| `src/bin/`、`src/obj/` | 编译缓存 | 可删，`dotnet clean` 清理 |
 
 以上目录均已在 `.gitignore` 中，无需提交到 Git。
 
